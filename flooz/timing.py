@@ -1,6 +1,6 @@
 """Timing primitives and summary statistics.
 
-Two layers of timing, mirroring `guggle`'s split:
+Two layers of timing:
 
 1. **Client-side wall-clock** (the headline number): measured around the
    ``.remote()`` call from the orchestrator. This is what a customer actually

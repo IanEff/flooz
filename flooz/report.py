@@ -6,8 +6,8 @@ Tables produced (only for phases that have data on disk):
 * Phase 3 — CV-vs-concurrency (does the cloud buffer hold?).
 * Phase 4 — GPU snapshot OFF/ON.
 
-Plus a short, honest "observed vs. blog claims" paragraph — the interview
-talking point — filled with the numbers we actually measured.
+Plus a short "observed vs. blog claims" paragraph, filled with the numbers we
+actually measured.
 """
 
 from __future__ import annotations
@@ -141,7 +141,7 @@ def _gpu_table(results: dict[int, dict]) -> list[str]:
     return rows
 
 
-def _talking_point(results: dict[int, dict]) -> list[str]:
+def _summary(results: dict[int, dict]) -> list[str]:
     lines = [
         "## What we observed vs. what the blog claims",
         "",
@@ -191,7 +191,7 @@ def render(results_dir: Path) -> str:
     out += _snapshot_table(results)
     out += _concurrency_table(results)
     out += _gpu_table(results)
-    out += _talking_point(results)
+    out += _summary(results)
     return "\n".join(out)
 
 

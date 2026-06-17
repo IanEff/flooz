@@ -1,13 +1,12 @@
 # CLAUDE.md — flooz
 
-A throwaway Modal cold-start characterization harness (interview talking point).
-Read `README.md` for the methodology walkthrough; this file is the build/agent
-contract.
+A Modal cold-start characterization harness. Read `README.md` for the
+methodology walkthrough; this file is the build/agent contract.
 
 ## What this is
 Empirically reproduce Modal's "How we achieved truly serverless GPUs" (May 2026)
-cold-start curves on our own account. Sibling to `guggle` (Lightning storage
-probe). Honest about the userspace resolution boundary.
+cold-start curves on our own account. Explicit about the userspace resolution
+boundary.
 
 ## Layout
 ```

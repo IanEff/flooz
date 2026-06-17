@@ -3,7 +3,7 @@
 [project]
 name = "flooz"
 version = "0.1.0"
-description = "A throwaway Modal cold-start characterization harness."
+description = "A Modal cold-start characterization harness."
 authors = [{ name = "Ian Furst", email = "ian.furst@gmail.com" }]
 requires-python = ">=3.14"
 dependencies = [

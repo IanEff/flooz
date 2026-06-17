@@ -1,14 +1,12 @@
 # flooz
 
-A throwaway cold-start characterization harness for [Modal](https://modal.com),
-in the spirit of `guggle` (which probed Lightning AI's storage throughput).
-Where `guggle` measured the thing Lightning was selling, **`flooz` measures the
-thing Modal is selling: cold-start latency and its decomposition.**
+A cold-start characterization harness for [Modal](https://modal.com): it
+measures container cold-start latency and its coarse decomposition.
 
 We empirically reproduce the curves from Modal's *"How we achieved truly
 serverless GPUs"* post (May 2026) on our own account, instead of taking the
-blog's word for it. This is a learning artifact and interview talking point, not
-production code — small, contained, and honest about what it can and cannot see.
+blog's word for it. Small and contained, and explicit about what it can and
+cannot see from userspace.
 
 ---
 
@@ -186,9 +184,9 @@ it costs more GPU-seconds and a heavier image build.
 ### 7. Variance is the signal
 
 Every data point reports mean / stdev / min / max **and CV%**. Run-to-run
-variance surfaces shared-tenant noise on Modal exactly like it surfaced fabric
-contention on Lightning in `guggle`. In Phase 3, watch whether CV stays flat as
-concurrency rises (the buffer absorbed the spike) or climbs (buffer ran dry).
+variance surfaces shared-tenant noise on Modal's fleet. In Phase 3, watch whether
+CV stays flat as concurrency rises (the buffer absorbed the spike) or climbs
+(buffer ran dry).
 
 ---
 

@@ -1,7 +1,7 @@
 """flooz — a Modal cold-start characterization harness.
 
-Throwaway, honest measurement of Modal cold-start latency and its (coarse)
-decomposition. See README.md for the methodology walkthrough and caveats.
+Measures Modal cold-start latency and its (coarse) decomposition. See README.md
+for the methodology walkthrough and caveats.
 """
 
 __all__ = ["__version__"]
