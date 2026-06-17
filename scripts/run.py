@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
 # Make the `flooz` package importable when run as a script.
@@ -58,14 +59,15 @@ def estimate_cost(args) -> tuple[float, list[str]]:
         total += c
         lines.append(f"  Phase 3 (concurrency):  {starts} starts ≈ ${c:.4f}")
     if 4 in phases:
-        rate = GPU_PER_SEC.get(args.gpu_type, GPU_PER_SEC["T4"])
         off = args.gpu_runs
         on = args.gpu_runs + runner.DEFAULT_SNAPSHOT_WARMUP
-        c = (off + on) * EST_GPU_COLD_S * rate
-        total += c
-        lines.append(
-            f"  Phase 4 (GPU {args.gpu_type}):   {off + on} starts (off+on+warmup) ≈ ${c:.4f}"
-        )
+        for gpu_type in args.gpu_type:
+            rate = GPU_PER_SEC.get(gpu_type, GPU_PER_SEC["T4"])
+            c = (off + on) * EST_GPU_COLD_S * rate
+            total += c
+            lines.append(
+                f"  Phase 4 (GPU {gpu_type}):   {off + on} starts (off+on+warmup) ≈ ${c:.4f}"
+            )
     return total, lines
 
 
@@ -100,7 +102,10 @@ def main() -> int:
                     help="Phase 3 sweep (default: 1 4 8)")
     ap.add_argument("--gpu", action="store_true", help="REQUIRED to enable Phase 4")
     ap.add_argument("--gpu-runs", type=int, default=5, help="cold trials per GPU data point")
-    ap.add_argument("--gpu-type", default="T4", choices=sorted(GPU_PER_SEC))
+    ap.add_argument("--gpu-warmup", type=int, default=runner.DEFAULT_SNAPSHOT_WARMUP,
+                    help="discarded snapshot-warmup starts for GPU ON (default 6)")
+    ap.add_argument("--gpu-type", nargs="+", default=["T4"], choices=sorted(GPU_PER_SEC),
+                    help="GPU type(s) to sweep in Phase 4 (e.g. --gpu-type T4 A10)")
     ap.add_argument("--dry-run", action="store_true", help="print plan + cost, submit nothing")
     ap.add_argument("--yes", action="store_true", help="skip the GPU confirmation prompt")
     ap.add_argument("--results-dir", default="results", type=Path)
@@ -173,12 +178,24 @@ def main() -> int:
 
     if 4 in args.phases:
         print(f"Running Phase 4 (GPU {args.gpu_type} snapshot OFF then ON)...")
-        off = runner.run_deployed_cold(runner.deployed_gpu_off_call, args.gpu_runs, warmup=0)
-        off.label = "GPU snapshot OFF"
-        on = runner.run_deployed_cold(runner.deployed_gpu_on_call, args.gpu_runs)
-        on.label = "GPU snapshot ON"
-        write_phase(args.results_dir, 4, {"gpu_runs": args.gpu_runs, "gpu_type": args.gpu_type},
-                    [off, on])
+        gpu_points: list = []
+        gpu_cfg = {"gpu_runs": args.gpu_runs, "gpu_warmup": args.gpu_warmup,
+                   "gpu_type": args.gpu_type}
+        for gpu_type in args.gpu_type:
+            print(f"  -- {gpu_type} --")
+            off = runner.run_deployed_cold(
+                partial(runner.deployed_gpu_off_call, gpu_type), args.gpu_runs, warmup=0
+            )
+            off.label = f"{gpu_type} OFF"
+            gpu_points.append(off)
+            write_phase(args.results_dir, 4, gpu_cfg, gpu_points)  # checkpoint
+            on = runner.run_deployed_cold(
+                partial(runner.deployed_gpu_on_call, gpu_type), args.gpu_runs,
+                warmup=args.gpu_warmup,
+            )
+            on.label = f"{gpu_type} ON"
+            gpu_points.append(on)
+            write_phase(args.results_dir, 4, gpu_cfg, gpu_points)  # checkpoint
 
     target = report.write_report(args.results_dir)
     print(f"\nDone. Wrote {target}")

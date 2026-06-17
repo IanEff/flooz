@@ -42,6 +42,11 @@ class InFunctionTimestamps:
     t_post_import: float  # after the heavy imports complete
     t_first_work: float  # just before the first real operation
     snapshot_restored: bool = False  # True if this run came back from a snapshot
+    # Identity minted in the POST-restore hook, so it is NOT captured in the
+    # snapshot. Unlike boot_id (a module global that gets frozen into the memory
+    # image — every restore reports the same value), this is unique per restore,
+    # making it the only reliable coldness oracle for snapshot-ON containers.
+    restore_id: str | None = None
 
     def derive(self) -> dict[str, float]:
         """Durations we can honestly compute from the timestamps above."""
@@ -82,6 +87,7 @@ class Stats:
 
     n: int
     mean: float
+    median: float  # robust to the first-image-pull outlier the mean is sensitive to
     stdev: float
     min: float
     max: float
@@ -91,13 +97,14 @@ class Stats:
     def from_samples(cls, samples: list[float]) -> "Stats":
         clean = [s for s in samples if s is not None and not math.isnan(s)]
         if not clean:
-            return cls(0, math.nan, math.nan, math.nan, math.nan, math.nan)
+            return cls(0, math.nan, math.nan, math.nan, math.nan, math.nan, math.nan)
         mean = statistics.fmean(clean)
         stdev = statistics.stdev(clean) if len(clean) > 1 else 0.0
         cv = (100.0 * stdev / mean) if mean else math.nan
         return cls(
             n=len(clean),
             mean=mean,
+            median=statistics.median(clean),
             stdev=stdev,
             min=min(clean),
             max=max(clean),

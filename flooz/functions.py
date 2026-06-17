@@ -45,7 +45,20 @@ app = modal.App(APP_NAME)
 cpu_image = modal.Image.debian_slim(python_version="3.12").pip_install(
     "torch", index_url="https://download.pytorch.org/whl/cpu"
 )
-gpu_image = modal.Image.debian_slim(python_version="3.12").pip_install("torch")
+
+# GPU workload is the blog's canonical benchmark: load a real small LLM onto the
+# device. We BAKE the weights into the image at build time so a cold start
+# measures load-to-GPU + CUDA-context init — not a multi-GB network download
+# (which would swamp the snapshot-OFF baseline with variance).
+MODEL_ID = "Qwen/Qwen2.5-0.5B"
+gpu_image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .pip_install("torch", "transformers", "huggingface_hub")
+    .run_commands(
+        "python -c \"from huggingface_hub import snapshot_download; "
+        f"snapshot_download('{MODEL_ID}')\""
+    )
+)
 
 # Minimum allowed scaledown so deployed containers are reclaimed quickly,
 # keeping the runner's "wait for scale-to-zero" cold-forcing loop short.
@@ -53,9 +66,19 @@ SCALEDOWN = 2
 
 
 def _payload(
-    t_entry: float, t_post: float, t_work: float, *, snapshot_restored: bool
+    t_entry: float,
+    t_post: float,
+    t_work: float,
+    *,
+    snapshot_restored: bool,
+    restore_id: str | None = None,
 ) -> dict:
-    """Uniform return shape consumed by the runner -> InFunctionTimestamps."""
+    """Uniform return shape consumed by the runner -> InFunctionTimestamps.
+
+    ``restore_id`` is minted in the post-restore lifecycle hook (not captured in
+    the snapshot) and is the coldness oracle for snapshot-ON containers; plain
+    functions leave it ``None`` and the runner falls back to ``boot_id``.
+    """
     return {
         "boot_id": BOOT_ID,
         "boot_ts": BOOT_TS,
@@ -63,6 +86,7 @@ def _payload(
         "t_post_import": t_post,
         "t_first_work": t_work,
         "snapshot_restored": snapshot_restored,
+        "restore_id": restore_id,
     }
 
 
@@ -108,9 +132,12 @@ class SnapshotCPU:
 
     @modal.enter()
     def after_restore(self):
-        # Runs post-restore (and once at creation). Marks that the restore path
-        # executed; cannot itself measure restore duration (below userspace).
-        self._restored = True
+        # Runs post-restore (and once at creation), NOT captured in the snapshot.
+        # The fresh uuid per restore is our coldness oracle: a warm-reused
+        # container keeps the same id (this hook didn't re-run), a cold restore
+        # gets a new one. Module-global BOOT_ID can't do this — it's frozen into
+        # the snapshot, so every restore would report an identical value.
+        self._restore_id = uuid.uuid4().hex[:12]
 
     @modal.method()
     def run(self) -> dict:
@@ -120,32 +147,52 @@ class SnapshotCPU:
             self._t_entry,
             self._t_post,
             t_work,
-            snapshot_restored=getattr(self, "_restored", False),
+            snapshot_restored=True,
+            restore_id=getattr(self, "_restore_id", None),
         )
 
 
 # --- Phase 4: GPU cold start, snapshot OFF and ON (BUDGET-GATED) -------------
-# Default workload is CUDA-context init + a small matmul: this exercises the
-# device-side cost (CUDA context, kernel load) that GPU snapshots target,
-# without the download/variance of a full LLM. Swap in Qwen-0.6B here to match
-# Modal's published benchmark exactly (costs more GPU-seconds + image build).
+# Workload = Modal's published benchmark: load Qwen2.5-0.5B onto the GPU and run
+# a short generation. Weights are baked into `gpu_image`, so this measures
+# load-to-GPU + CUDA-context init, not a network download. Snapshot-ON captures
+# the loaded model in VRAM + CUDA context — the cost the blog claims to skip.
+# GPU type (T4/A10) is overridden per-trial via `.with_options(gpu=...)`.
+def _load_qwen(torch, dev):  # torch typed dynamically inside the container
+    from transformers import (  # type: ignore[import-not-found]
+        AutoModelForCausalLM,
+        AutoTokenizer,
+    )
+
+    dtype = torch.float16 if dev == "cuda" else torch.float32
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, torch_dtype=dtype).to(dev)
+    return tok, model
+
+
+def _qwen_generate(torch, tok, model, dev) -> None:
+    ids = tok("Hello, world.", return_tensors="pt").to(dev)
+    with torch.no_grad():
+        _ = model.generate(**ids, max_new_tokens=8, do_sample=False)
+    if dev == "cuda":
+        torch.cuda.synchronize()
+
+
 def _gpu_workload(snapshot_restored: bool) -> dict:
     t_entry = time.time()
     import torch  # type: ignore[import-not-found]
 
-    t_post = time.time()
-    t_work = time.time()
+    t_post = time.time()  # after the heavy library import
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    a = torch.randn(512, 512, device=dev)
-    _ = (a @ a).sum().item()  # forces CUDA context + kernel compilation
-    if dev == "cuda":
-        torch.cuda.synchronize()
+    tok, model = _load_qwen(torch, dev)
+    t_work = time.time()  # after weights are resident on the device
+    _qwen_generate(torch, tok, model, dev)
     return _payload(t_entry, t_post, t_work, snapshot_restored=snapshot_restored)
 
 
 @app.function(image=gpu_image, gpu="T4", scaledown_window=SCALEDOWN)
 def cold_gpu_off() -> dict:
-    """GPU cold start, snapshot OFF."""
+    """GPU cold start, snapshot OFF: load Qwen to GPU on every boot."""
     return _gpu_workload(snapshot_restored=False)
 
 
@@ -166,26 +213,28 @@ class SnapshotGPU:
 
         self._torch = torch
         dev = "cuda" if torch.cuda.is_available() else "cpu"
-        # Warm the device inside the snapshot so VRAM state is captured.
-        self._a = torch.randn(512, 512, device=dev)
+        # Load the model onto the device INSIDE the snapshot so the weights +
+        # CUDA context land in the captured VRAM/memory image.
+        self._tok, self._model = _load_qwen(torch, dev)
         self._dev = dev
         self._t_post = time.time()
 
     @modal.enter()
     def after_restore(self):
-        self._restored = True
+        # Post-restore identity (see SnapshotCPU.after_restore): the coldness
+        # oracle that survives being snapshotted.
+        self._restore_id = uuid.uuid4().hex[:12]
 
     @modal.method()
     def run(self) -> dict:
         t_work = time.time()
-        _ = (self._a @ self._a).sum().item()
-        if self._dev == "cuda":
-            self._torch.cuda.synchronize()
+        _qwen_generate(self._torch, self._tok, self._model, self._dev)
         return _payload(
             self._t_entry,
             self._t_post,
             t_work,
-            snapshot_restored=getattr(self, "_restored", False),
+            snapshot_restored=True,
+            restore_id=getattr(self, "_restore_id", None),
         )
 
 
