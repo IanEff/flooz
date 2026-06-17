@@ -1,0 +1,66 @@
+[
+  {
+    "label": "Run Tests",
+    "command": "uv",
+    "args": ["run", "pytest", "-v"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always",
+    "tags": ["python-test"]
+  },
+  {
+    "label": "Run Tests with Coverage",
+    "command": "uv",
+    "args": ["run", "pytest", "-v", "--cov=flooz", "--cov-report=term-missing"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Run Current Test File",
+    "command": "uv",
+    "args": ["run", "pytest", "-v", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Run Failed Tests",
+    "command": "uv",
+    "args": ["run", "pytest", "-v", "--lf"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Run Current File",
+    "command": "uv",
+    "args": ["run", "python", "$ZED_FILE"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Python REPL",
+    "command": "uv",
+    "args": ["run", "python"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": true,
+    "reveal": "always"
+  },
+  {
+    "label": "IPython REPL",
+    "command": "uv",
+    "args": ["run", "ipython"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": true,
+    "reveal": "always"
+  },
+]

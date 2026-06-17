@@ -1,0 +1,40 @@
+[
+  {
+    "label": "Debug Current File",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "program": "$ZED_FILE",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "justMyCode": true,
+    "console": "integratedTerminal"
+  },
+  {
+    "label": "Debug with All Code (including libraries)",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "program": "$ZED_FILE",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "justMyCode": false,
+    "console": "integratedTerminal"
+  },
+  {
+    "label": "Debug main.py",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "program": "${ZED_WORKTREE_ROOT}/main.py",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "justMyCode": true,
+    "console": "integratedTerminal"
+  },
+  {
+    "label": "Debug with Arguments",
+    "adapter": "Debugpy",
+    "request": "launch",
+    "program": "$ZED_FILE",
+    "args": ["${ZED_SELECTED_TEXT:--arg value}"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "justMyCode": true,
+    "console": "integratedTerminal"
+  }
+]
+

@@ -1,0 +1,10 @@
+# I'm assuming this is for debugging...
+_commit: v2.0.1
+_src_path: /Users/ian/projects/scaffolding/python-template
+author_email: ian.furst@gmail.com
+author_name: Ian Furst
+description: A throwaway Modal cold-start characterization harness.
+project_name: flooz
+project_type: sandbox
+python_version: '3.14'
+use_precommit: true
